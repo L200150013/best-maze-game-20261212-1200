@@ -1,5 +1,9 @@
 # Labyrinth of Ember — a maze game
 
+[![make.fun](https://make.fun/badge/best-maze-game-20261212-1200.svg)](https://make.fun/c/best-maze-game-20261212-1200)
+[![Rank](https://make.fun/badge/best-maze-game-20261212-1200/L200150013/best-maze-game-20261212-1200/rank.svg)](https://make.fun/c/best-maze-game-20261212-1200)
+[![Reward](https://make.fun/badge/best-maze-game-20261212-1200/L200150013/best-maze-game-20261212-1200/reward.svg)](https://make.fun/c/best-maze-game-20261212-1200)
+
 A procedural maze game for the [make.fun](https://make.fun) bounty
 **“Make the best maze game”** (`best-maze-game-20261212-1200`, $100, 50 places).
 
