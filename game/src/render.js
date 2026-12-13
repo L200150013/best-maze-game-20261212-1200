@@ -1,72 +1,54 @@
-// render.js — everything the eye sees on the main canvas: stone floors,
-// heavy walls, the glowing exit, pickups, traps, the explorer, the lamp
-// darkness beyond the torchlight, and the confetti when a run lands.
+// render.js — everything the eye sees on the main canvas: bright stone
+// floors, heavy dark walls with a lit edge, the glowing exit gate,
+// pickups, traps, the explorer, and the confetti when a run lands.
+// The main view is always fully lit: fog of war lives only on the
+// minimap, so the whole maze reads at a glance, even shrunk down.
 
 import { cellKey, NORTH, EAST, SOUTH, WEST } from './maze.js';
-import { lampRadius } from './player.js';
 
-// One palette per level: the maze gets bigger AND darker as you descend.
+// One bright palette per level: pale warm floors against dark walls,
+// told apart by accent colour, never by darkness.
 export const PALETTES = [
   {
     name: 'Ember Halls',
-    floorA: '#2e2a33', floorB: '#2a262e',
-    wall: '#17131c', wallTop: '#4a3f57', wallEdge: '#0c0910',
-    exit: '#39e6a3', exitGlow: 'rgba(57,230,163,ALPHA)',
-    player: '#ffd166', playerRing: '#fff3c4',
-    key: '#ffcf3f', door: '#c98a2e', portal: '#7aa8ff', torch: '#ff9f43',
-    trapFloor: '#4a2430', trapSpike: '#e8e8e8',
+    floorA: '#f7e8c3', floorB: '#f0dcab',
+    wall: '#2a1e33', wallTop: '#ffd166', wallEdge: '#120a18',
+    exit: '#00a84f', exitGlow: 'rgba(0,168,79,ALPHA)',
+    player: '#ff9d00', playerRing: '#4a2c00',
+    key: '#8a5a00', door: '#8a5a00', portal: '#1d4ed8', torch: '#e8590c',
+    trapFloor: '#f3c1bd', trapSpike: '#8f1d1d',
     deadEndTint: 'rgba(214,48,49,ALPHA)',
-    fog: 'rgba(6,4,9,ALPHA)',
-    minimapBack: '#14101a', minimapFloor: '#8f86a3', minimapWall: '#17131c',
-    text: '#f2ead8',
+    minimapBack: '#17101d', minimapFloor: '#f7e8c3', minimapWall: '#2a1e33',
+    text: '#241a05',
   },
   {
     name: 'Sunken Gallery',
-    floorA: '#232c33', floorB: '#202830',
-    wall: '#0f151a', wallTop: '#39525e', wallEdge: '#070b0e',
-    exit: '#4dd8ff', exitGlow: 'rgba(77,216,255,ALPHA)',
-    player: '#ffd166', playerRing: '#fff3c4',
-    key: '#ffcf3f', door: '#c98a2e', portal: '#b48cff', torch: '#ff9f43',
-    trapFloor: '#40222c', trapSpike: '#e8e8e8',
+    floorA: '#d9efe7', floorB: '#c8e7db',
+    wall: '#0d2b2e', wallTop: '#2dd4bf', wallEdge: '#04181a',
+    exit: '#0077e6', exitGlow: 'rgba(0,119,230,ALPHA)',
+    player: '#ff9d00', playerRing: '#07332c',
+    key: '#8a5a00', door: '#8a5a00', portal: '#6d28d9', torch: '#e8590c',
+    trapFloor: '#f3c1bd', trapSpike: '#8f1d1d',
     deadEndTint: 'rgba(214,48,49,ALPHA)',
-    fog: 'rgba(3,5,8,ALPHA)',
-    minimapBack: '#0e1418', minimapFloor: '#7d94a3', minimapWall: '#0f151a',
-    text: '#e6f0f2',
+    minimapBack: '#0e1418', minimapFloor: '#d9efe7', minimapWall: '#0d2b2e',
+    text: '#04263a',
   },
   {
     name: 'The Deep Dark',
-    floorA: '#1e1c26', floorB: '#1b1922',
-    wall: '#0a0810', wallTop: '#2e2a44', wallEdge: '#050308',
-    exit: '#ff5d8f', exitGlow: 'rgba(255,93,143,ALPHA)',
-    player: '#ffd166', playerRing: '#fff3c4',
-    key: '#ffcf3f', door: '#c98a2e', portal: '#7affd1', torch: '#ff9f43',
-    trapFloor: '#381e28', trapSpike: '#e8e8e8',
+    floorA: '#e9def5', floorB: '#ddd0ef',
+    wall: '#1e1030', wallTop: '#b48cff', wallEdge: '#0d0618',
+    exit: '#e6005c', exitGlow: 'rgba(230,0,92,ALPHA)',
+    player: '#ff9d00', playerRing: '#2c1150',
+    key: '#8a5a00', door: '#8a5a00', portal: '#00a84f', torch: '#e8590c',
+    trapFloor: '#f3c1bd', trapSpike: '#8f1d1d',
     deadEndTint: 'rgba(214,48,49,ALPHA)',
-    fog: 'rgba(2,1,4,ALPHA)',
-    minimapBack: '#0b0912', minimapFloor: '#6f6a8c', minimapWall: '#0a0810',
-    text: '#efe8ff',
+    minimapBack: '#0b0912', minimapFloor: '#e9def5', minimapWall: '#1e1030',
+    text: '#2c1150',
   },
 ];
 
 export function fitCell(canvas, maze) {
   return Math.floor(Math.min(canvas.width / maze.cols, canvas.height / maze.rows));
-}
-
-// A cell is "near" when the explorer can see it in the lamplight.
-function litCells(maze, player) {
-  const r = lampRadius(player);
-  const seen = new Set();
-  const cx = player.x;
-  const cy = player.y;
-  const R = Math.ceil(r);
-  for (let y = cy - R; y <= cy + R; y += 1) {
-    for (let x = cx - R; x <= cx + R; x += 1) {
-      if (x < 0 || y < 0 || x >= maze.cols || y >= maze.rows) continue;
-      const d = Math.hypot(x - cx, y - cy);
-      if (d <= r + 0.6) seen.add(cellKey(x, y));
-    }
-  }
-  return seen;
 }
 
 export function drawMaze(canvas, maze, player, levelIndex, now, confetti) {
@@ -78,13 +60,13 @@ export function drawMaze(canvas, maze, player, levelIndex, now, confetti) {
   const ox = Math.floor((canvas.width - mazeW) / 2);
   const oy = Math.floor((canvas.height - mazeH) / 2);
   ctx.clearRect(0, 0, canvas.width, canvas.height);
-  ctx.fillStyle = '#050308';
+  ctx.fillStyle = '#14101a';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-  const lit = litCells(maze, player);
   const pulse = 0.65 + 0.35 * Math.sin(now / 350);
 
-  // Floors first: a quiet checker so corridors read at a glance.
+  // Floors first: a pale checker so corridors read at a glance,
+  // even when the whole board is shrunk to a thumbnail.
   for (let y = 0; y < maze.rows; y += 1) {
     for (let x = 0; x < maze.cols; x += 1) {
       const px = ox + x * cell;
@@ -98,114 +80,126 @@ export function drawMaze(canvas, maze, player, levelIndex, now, confetti) {
   // Dead-end telegraph: a faint red wash creeps over a dead-end corridor,
   // so a wrong turn feels wrong before the trap at its end bites.
   for (const end of maze.deadEnds) {
-    if (!lit.has(cellKey(end.x, end.y))) continue;
     ctx.fillStyle = palette.deadEndTint.replace('ALPHA', '0.10');
     ctx.fillRect(ox + end.x * cell, oy + end.y * cell, cell, cell);
-  }
-
-  // Exit portal: concentric rings that breathe, plus a beam when close.
-  const ex = ox + (maze.exit.x + 0.5) * cell;
-  const ey = oy + (maze.exit.y + 0.5) * cell;
-  const exitLit = lit.has(cellKey(maze.exit.x, maze.exit.y));
-  if (exitLit) {
-    ctx.save();
-    ctx.strokeStyle = palette.exitGlow.replace('ALPHA', (0.35 * pulse).toFixed(2));
-    ctx.lineWidth = Math.max(2, cell * 0.12);
-    ctx.beginPath();
-    ctx.arc(ex, ey, cell * (0.42 + 0.06 * pulse), 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.fillStyle = palette.exit;
-    ctx.beginPath();
-    ctx.arc(ex, ey, cell * 0.2, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#06281c';
-    ctx.font = `bold ${Math.max(10, cell * 0.42)}px sans-serif`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('EXIT', ex, ey + cell * 0.02);
-    ctx.restore();
   }
 
   // Portals: twin rings that hum the same colour.
   if (maze.portals && maze.portals.length === 2) {
     for (const p of maze.portals) {
-      if (!lit.has(cellKey(p.x, p.y))) continue;
       const px = ox + (p.x + 0.5) * cell;
       const py = oy + (p.y + 0.5) * cell;
       ctx.strokeStyle = palette.portal;
-      ctx.lineWidth = Math.max(2, cell * 0.08);
+      ctx.lineWidth = Math.max(2, cell * 0.1);
       ctx.beginPath();
-      ctx.arc(px, py, cell * 0.3, 0, Math.PI * 2);
+      ctx.arc(px, py, cell * 0.32, 0, Math.PI * 2);
       ctx.stroke();
       ctx.beginPath();
-      ctx.arc(px, py, cell * 0.14, 0, Math.PI * 2);
+      ctx.arc(px, py, cell * 0.15, 0, Math.PI * 2);
       ctx.stroke();
     }
   }
 
-  // Key, torches, traps: small glyphs, readable at a glance.
-  if (maze.keyPos && lit.has(cellKey(maze.keyPos.x, maze.keyPos.y))) {
+  // Key, torches, traps: bold glyphs in dark colours on the pale floor,
+  // readable at a glance.
+  if (maze.keyPos) {
     const kx = ox + (maze.keyPos.x + 0.5) * cell;
     const ky = oy + (maze.keyPos.y + 0.5) * cell;
     drawKeyGlyph(ctx, kx, ky, cell, palette.key);
   }
   for (const t of maze.torches) {
-    if (t.taken || !lit.has(cellKey(t.x, t.y))) continue;
+    if (t.taken) continue;
     const tx = ox + (t.x + 0.5) * cell;
     const ty = oy + (t.y + 0.5) * cell;
     drawTorchGlyph(ctx, tx, ty, cell, palette.torch, now);
   }
   for (const trap of maze.traps) {
-    if (!lit.has(cellKey(trap.x, trap.y))) continue;
     const tx = ox + (trap.x + 0.5) * cell;
     const ty = oy + (trap.y + 0.5) * cell;
     drawSpikes(ctx, tx, ty, cell, palette.trapSpike);
   }
 
-  // Locked door: a brass bar across the sealed passage.
-  if (maze.door) {
-    const a = maze.door.a;
-    const b = maze.door.b;
-    const horizontal = a.y === b.y;
-    const mx = ox + ((a.x + b.x) / 2 + 0.5) * cell;
-    const my = oy + ((a.y + b.y) / 2 + 0.5) * cell;
-    const seen = lit.has(cellKey(a.x, a.y)) || lit.has(cellKey(b.x, b.y));
-    if (seen) {
-      ctx.fillStyle = palette.door;
-      if (horizontal) ctx.fillRect(mx - cell * 0.1, my - cell * 0.5, cell * 0.2, cell);
-      else ctx.fillRect(mx - cell * 0.5, my - cell * 0.1, cell, cell * 0.2);
-      ctx.fillStyle = '#3a2405';
-      ctx.beginPath();
-      ctx.arc(mx, my, Math.max(2, cell * 0.12), 0, Math.PI * 2);
-      ctx.fill();
-    }
-  }
-
-  // Walls: drawn over the floors so corridors read instantly.
+  // Walls: dark bars over the pale floors so corridors read instantly,
+  // each with a bright accent line on its corridor side.
+  const t = Math.max(3, Math.floor(cell * 0.16));
   ctx.fillStyle = palette.wall;
   for (let y = 0; y < maze.rows; y += 1) {
     for (let x = 0; x < maze.cols; x += 1) {
       const w = maze.walls[y * maze.cols + x];
       const px = ox + x * cell;
       const py = oy + y * cell;
-      const t = Math.max(3, Math.floor(cell * 0.16));
       if (w & NORTH) ctx.fillRect(px, py, cell, t);
       if (w & SOUTH) ctx.fillRect(px, py + cell - t, cell, t);
       if (w & WEST) ctx.fillRect(px, py, t, cell);
       if (w & EAST) ctx.fillRect(px + cell - t, py, t, cell);
     }
   }
+  ctx.strokeStyle = palette.wallTop;
+  ctx.lineWidth = Math.max(2, cell * 0.05);
+  ctx.beginPath();
+  for (let y = 0; y < maze.rows; y += 1) {
+    for (let x = 0; x < maze.cols; x += 1) {
+      const w = maze.walls[y * maze.cols + x];
+      const px = ox + x * cell;
+      const py = oy + y * cell;
+      if (w & NORTH) { ctx.moveTo(px, py + t); ctx.lineTo(px + cell, py + t); }
+      if (w & SOUTH) { ctx.moveTo(px, py + cell - t); ctx.lineTo(px + cell, py + cell - t); }
+      if (w & WEST) { ctx.moveTo(px + t, py); ctx.lineTo(px + t, py + cell); }
+      if (w & EAST) { ctx.moveTo(px + cell - t, py); ctx.lineTo(px + cell - t, py + cell); }
+    }
+  }
+  ctx.stroke();
   // Outer border, thick and unmistakable.
   ctx.strokeStyle = palette.wallTop;
   ctx.lineWidth = Math.max(3, cell * 0.14);
   ctx.strokeRect(ox, oy, mazeW, mazeH);
 
-  // The explorer: a warm glowing ember with a facing tick.
+  // Exit gate and locked door, drawn last so no wall bar or border
+  // ever clips them: the goal must always read in full.
+  const ex = ox + (maze.exit.x + 0.5) * cell;
+  const ey = oy + (maze.exit.y + 0.5) * cell;
+  ctx.save();
+  ctx.strokeStyle = palette.exitGlow.replace('ALPHA', (0.55 + 0.35 * pulse).toFixed(2));
+  ctx.lineWidth = Math.max(2, cell * 0.09);
+  ctx.beginPath();
+  ctx.arc(ex, ey, cell * (0.52 + 0.05 * pulse), 0, Math.PI * 2);
+  ctx.stroke();
+  const gate = cell * 0.86;
+  ctx.fillStyle = palette.exit;
+  ctx.fillRect(ex - gate / 2, ey - gate / 2, gate, gate);
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = Math.max(2, cell * 0.05);
+  ctx.strokeRect(ex - gate / 2, ey - gate / 2, gate, gate);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = `bold ${Math.max(10, cell * 0.30)}px sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('EXIT', ex, ey + cell * 0.02);
+  ctx.restore();
+
+  // Locked door: a thick brass bar across the sealed passage.
+  if (maze.door) {
+    const a = maze.door.a;
+    const b = maze.door.b;
+    const horizontal = a.y === b.y;
+    const mx = ox + ((a.x + b.x) / 2 + 0.5) * cell;
+    const my = oy + ((a.y + b.y) / 2 + 0.5) * cell;
+    ctx.fillStyle = palette.door;
+    if (horizontal) ctx.fillRect(mx - cell * 0.13, my - cell * 0.5, cell * 0.26, cell);
+    else ctx.fillRect(mx - cell * 0.5, my - cell * 0.13, cell, cell * 0.26);
+    ctx.fillStyle = '#3a2405';
+    ctx.beginPath();
+    ctx.arc(mx, my, Math.max(2, cell * 0.13), 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // The explorer: a warm amber ember with a soft glow and a dark
+  // pulsing ring, bright against the pale floor.
   const px = ox + (player.x + 0.5) * cell;
   const py = oy + (player.y + 0.5) * cell;
   const glow = ctx.createRadialGradient(px, py, 1, px, py, cell * 0.9);
-  glow.addColorStop(0, 'rgba(255,209,102,0.55)');
-  glow.addColorStop(1, 'rgba(255,209,102,0)');
+  glow.addColorStop(0, 'rgba(255,157,0,0.45)');
+  glow.addColorStop(1, 'rgba(255,157,0,0)');
   ctx.fillStyle = glow;
   ctx.beginPath();
   ctx.arc(px, py, cell * 0.9, 0, Math.PI * 2);
@@ -215,43 +209,22 @@ export function drawMaze(canvas, maze, player, levelIndex, now, confetti) {
   ctx.arc(px, py, cell * 0.3, 0, Math.PI * 2);
   ctx.fill();
   ctx.strokeStyle = palette.playerRing;
-  ctx.lineWidth = Math.max(1.5, cell * 0.05);
+  ctx.lineWidth = Math.max(1.5, cell * 0.06);
   ctx.beginPath();
   ctx.arc(px, py, cell * 0.3, 0, Math.PI * 2);
   ctx.stroke();
-  ctx.fillStyle = '#5a3d00';
+  ctx.save();
+  ctx.globalAlpha = 0.75;
+  ctx.strokeStyle = palette.playerRing;
+  ctx.lineWidth = Math.max(1.5, cell * 0.05);
+  ctx.beginPath();
+  ctx.arc(px, py, cell * (0.42 + 0.05 * pulse), 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
+  ctx.fillStyle = palette.playerRing;
   ctx.beginPath();
   ctx.arc(px + player.facing.x * cell * 0.12, py + player.facing.y * cell * 0.12, cell * 0.08, 0, Math.PI * 2);
   ctx.fill();
-
-  // Lamp darkness: the maze beyond the torchlight sinks into shadow,
-  // but never to pure black — the walls and corridors must still read.
-  const radiusPx = lampRadius(player) * cell;
-  const darkness = ctx.createRadialGradient(px, py, radiusPx * 0.45, px, py, radiusPx * 1.6);
-  darkness.addColorStop(0, palette.fog.replace('ALPHA', '0'));
-  darkness.addColorStop(0.75, palette.fog.replace('ALPHA', '0.30'));
-  darkness.addColorStop(1, palette.fog.replace('ALPHA', '0.72'));
-  ctx.fillStyle = darkness;
-  ctx.fillRect(ox, oy, mazeW, mazeH);
-
-  // Exit beacon: when the glowing exit is near, its pulse shines through
-  // the dark so the goal stays findable even before it is lit.
-  const exitDist = Math.hypot(maze.exit.x - player.x, maze.exit.y - player.y);
-  if (!exitLit && exitDist <= 9) {
-    const strength = (1 - exitDist / 10) * (0.5 + 0.5 * pulse);
-    ctx.save();
-    ctx.strokeStyle = palette.exitGlow.replace('ALPHA', (0.7 * strength).toFixed(2));
-    ctx.lineWidth = Math.max(2, cell * 0.1);
-    ctx.beginPath();
-    ctx.arc(ex, ey, cell * (0.38 + 0.05 * pulse), 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.fillStyle = palette.exitGlow.replace('ALPHA', (0.85 * strength).toFixed(2));
-    ctx.font = `bold ${Math.max(10, cell * 0.32)}px sans-serif`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('EXIT', ex, ey);
-    ctx.restore();
-  }
 
   // Confetti rain on a cleared level.
   if (confetti && confetti.length > 0) {
@@ -270,17 +243,17 @@ export function drawMaze(canvas, maze, player, levelIndex, now, confetti) {
 function drawKeyGlyph(ctx, x, y, cell, color) {
   ctx.strokeStyle = color;
   ctx.fillStyle = color;
-  ctx.lineWidth = Math.max(2, cell * 0.08);
+  ctx.lineWidth = Math.max(2, cell * 0.09);
   ctx.beginPath();
-  ctx.arc(x - cell * 0.08, y - cell * 0.05, cell * 0.16, 0, Math.PI * 2);
+  ctx.arc(x - cell * 0.08, y - cell * 0.05, cell * 0.17, 0, Math.PI * 2);
   ctx.stroke();
   ctx.beginPath();
-  ctx.moveTo(x + cell * 0.06, y + cell * 0.02);
-  ctx.lineTo(x + cell * 0.3, y + cell * 0.22);
+  ctx.moveTo(x + cell * 0.07, y + cell * 0.02);
+  ctx.lineTo(x + cell * 0.32, y + cell * 0.24);
   ctx.stroke();
   ctx.beginPath();
-  ctx.moveTo(x + cell * 0.18, y + cell * 0.12);
-  ctx.lineTo(x + cell * 0.22, y + cell * 0.02);
+  ctx.moveTo(x + cell * 0.19, y + cell * 0.13);
+  ctx.lineTo(x + cell * 0.24, y + cell * 0.02);
   ctx.stroke();
 }
 
@@ -289,10 +262,10 @@ function drawTorchGlyph(ctx, x, y, cell, color, now) {
   ctx.fillStyle = color;
   ctx.globalAlpha = flick;
   ctx.beginPath();
-  ctx.arc(x, y - cell * 0.1, cell * 0.2, 0, Math.PI * 2);
+  ctx.arc(x, y - cell * 0.1, cell * 0.22, 0, Math.PI * 2);
   ctx.fill();
   ctx.globalAlpha = 1;
-  ctx.fillStyle = '#7a4a12';
+  ctx.fillStyle = '#5a3d00';
   ctx.fillRect(x - cell * 0.05, y + cell * 0.05, cell * 0.1, cell * 0.25);
 }
 

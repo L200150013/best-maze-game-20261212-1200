@@ -2,13 +2,14 @@
 // and the demo hooks the screenshots use. It wires maze + player +
 // minimap + render + audio together and owns no maze math itself.
 
-import { buildMaze, bfsPath, cellKey } from './maze.js';
+import { buildMaze, bfsPath, cellKey, NORTH, EAST, SOUTH, WEST } from './maze.js';
 import { makePlayer, stepPlayer, drainLamp, lampRadius, atExit, onTrap, onPortal, takeTorchIfHere, takeKeyIfHere } from './player.js';
 import { drawMinimap, revealAround } from './minimap.js';
 import { drawMaze, makeConfetti, stepConfetti, PALETTES } from './render.js';
 import { makeAudio, ensureAudio, playStep, playBump, playKey, playDoor, playTrap, playPortal, playTorch, playDeadEnd, playWin } from './audio.js';
 
-// Three descents: each one bigger, darker, and hungrier for lamp fuel.
+// Three descents: each one bigger, with its own accent colour,
+// and hungrier for lamp fuel.
 const LEVELS = [
   { name: 'Ember Halls', cols: 15, rows: 11, seed: 120701, drain: 0.35, par: 75 },
   { name: 'Sunken Gallery', cols: 19, rows: 13, seed: 120702, drain: 0.5, par: 110 },
@@ -20,9 +21,9 @@ const LEVEL_CLEAR_BONUS = 400;
 const TITLE_HTML = `
   <div class="panel">
     <h1>LABYRINTH OF EMBER</h1>
-    <p>Three descents. One glowing exit each. The dark eats your torch —<br>
-    find torches, grab the brass key, dodge the spike traps,<br>
-    and never trust a dead end.</p>
+    <p>Three descents. One glowing exit each. Your torch burns down<br>
+    as you walk — find torches, grab the brass key, dodge the spike<br>
+    traps, and never trust a dead end.</p>
     <p class="big">Move <b>WASD / arrows</b> or <b>click a cell</b> to walk there.</p>
     <button id="overlay-start">Enter the maze (Enter)</button>
   </div>`;
@@ -303,7 +304,7 @@ class LabyrinthGame {
           <h1>✦ LEVEL CLEAR ✦</h1>
           <p>${spec.name} cleared in <b>${minutes}</b> · ${this.player.moves} moves</p>
           <p class="big">LEVEL SCORE <b>+${this.levelScore}</b> · TOTAL <b>${this.totalScore}</b></p>
-          <p>Next: ${LEVELS[this.levelIndex + 1].name} — bigger, darker, hungrier.</p>
+          <p>Next: ${LEVELS[this.levelIndex + 1].name} — bigger, bolder, hungrier.</p>
           <button id="overlay-next">Descend (Enter)</button>
         </div>`);
       $('overlay-next').addEventListener('click', () => this.nextAfterClear());
@@ -360,34 +361,34 @@ class LabyrinthGame {
     // Demos skip the title screen: the maze itself is the shot.
     this.showOverlay(null);
     this.state = 'playing';
+    if (kind === 'level3') this.loadLevel(2);
     if (kind === 'mid' || kind === 'exit' || kind === 'level3') {
-      if (kind === 'level3') this.loadLevel(2);
       // Re-read the player AFTER any level load: loadLevel builds a new one.
       const p = this.player;
-      // Walk the true shortest route partway so the minimap is honestly filled.
-      // The demo explorer holds the key, so the locked door is passable here.
-      const route = bfsPath(this.maze, { x: 0, y: 0 }, this.maze.exit, () => true) || [];
-      // Mid-run stops a few steps short of the exit so the glowing portal
-      // (and its beacon) is in frame; near-exit stops two steps away.
-      const stopAt = kind === 'exit' ? Math.max(0, route.length - 2) : Math.max(0, route.length - 6);
-      for (let i = 0; i < stopAt && i < route.length; i += 1) {
-        p.x = route[i].x;
-        p.y = route[i].y;
+      const spec = kind === 'level3'
+        ? { target: 0.58, cap: 320, stop: 6, clock: 300000 }
+        : kind === 'mid'
+          ? { target: 0.62, cap: 90, stop: 6, clock: 150000 }
+          : { target: 0, cap: 0, stop: 2, clock: 148000 };
+      // Walk the simulated run step by step: every move is a real step
+      // on the real maze, so the counter and the minimap fill are earned.
+      const steps = demoWalk(this.maze, spec.target, spec.cap, spec.stop);
+      for (const s of steps) {
+        p.x = s.x;
+        p.y = s.y;
         p.visited.add(cellKey(p.x, p.y));
         p.moves += 1;
       }
       revealAround(p, 2);
-      if (kind !== 'start') {
-        // Pretend a torch was found on the way: lamp is healthy mid-run.
-        p.lamp = 82;
-        if (this.maze.keyPos) {
-          // Key collected en route in the mid-run demo.
-          p.keys = 1;
-          this.maze.keyPos = null;
-        }
+      // Pretend a torch was found on the way: lamp is healthy mid-run.
+      p.lamp = 82;
+      if (this.maze.keyPos) {
+        // Key collected en route in the mid-run demo.
+        p.keys = 1;
+        this.maze.keyPos = null;
       }
       // Fake a believable running clock for the screenshot.
-      this.startedAt = performance.now() - (kind === 'exit' ? 148000 : 96000);
+      this.startedAt = performance.now() - spec.clock;
       this.penaltyMs = kind === 'exit' ? 5000 : 0;
       if (kind === 'exit') this.trapsHit = 1;
       this.updateHud();
@@ -397,6 +398,70 @@ class LabyrinthGame {
       this.updateHud();
     }
   }
+}
+
+// A believable mid-run, simulated the way a real player plays: wander
+// the maze depth-first (new cells plus backtracks, portals avoided so
+// no teleport surprises the walk), then fetch the brass key and head
+// for the exit, stopping a few steps short so the glowing gate stays
+// in frame. Returns the walked cells in order.
+function demoWalk(maze, targetVisited, moveCap, stopShort) {
+  const dirs = [
+    { dx: 0, dy: -1, bit: NORTH },
+    { dx: 1, dy: 0, bit: EAST },
+    { dx: 0, dy: 1, bit: SOUTH },
+    { dx: -1, dy: 0, bit: WEST },
+  ];
+  const portalSet = new Set((maze.portals || []).map((p) => cellKey(p.x, p.y)));
+  const total = maze.cols * maze.rows;
+  const doorStep = (a, b) => {
+    if (!maze.door) return false;
+    const d = maze.door;
+    return (a.x === d.a.x && a.y === d.a.y && b.x === d.b.x && b.y === d.b.y)
+      || (a.x === d.b.x && a.y === d.b.y && b.x === d.a.x && b.y === d.a.y);
+  };
+  const visited = new Set([cellKey(0, 0)]);
+  const walk = [{ x: 0, y: 0 }];
+  const stack = [{ x: 0, y: 0 }];
+  let moves = 0;
+  while (visited.size < total * targetVisited && moves < moveCap && stack.length > 0) {
+    const cur = stack[stack.length - 1];
+    let next = null;
+    for (const d of dirs) {
+      const nx = cur.x + d.dx;
+      const ny = cur.y + d.dy;
+      if (nx < 0 || ny < 0 || nx >= maze.cols || ny >= maze.rows) continue;
+      if (maze.walls[cur.y * maze.cols + cur.x] & d.bit) continue;
+      if (doorStep(cur, { x: nx, y: ny })) continue;
+      if (portalSet.has(cellKey(nx, ny))) continue;
+      if (visited.has(cellKey(nx, ny))) continue;
+      next = { x: nx, y: ny };
+      break;
+    }
+    if (next) {
+      stack.push(next);
+      visited.add(cellKey(next.x, next.y));
+      walk.push(next);
+      moves += 1;
+    } else {
+      stack.pop();
+      if (stack.length === 0) break;
+      walk.push(stack[stack.length - 1]);
+      moves += 1;
+    }
+  }
+  const end = walk[walk.length - 1];
+  const avoidPortal = (allowDoor) => (a, b) => {
+    if (!allowDoor && doorStep(a, b)) return false;
+    if (portalSet.has(cellKey(b.x, b.y))) return false;
+    return true;
+  };
+  let toKey = bfsPath(maze, end, maze.keyPos, avoidPortal(false));
+  if (!toKey) toKey = bfsPath(maze, end, maze.keyPos, (a, b) => !doorStep(a, b)) || [];
+  let keyToExit = bfsPath(maze, maze.keyPos, maze.exit, avoidPortal(true));
+  if (!keyToExit) keyToExit = bfsPath(maze, maze.keyPos, maze.exit, () => true) || [];
+  const leg = keyToExit.slice(0, Math.max(0, keyToExit.length - stopShort));
+  return walk.slice(1).concat(toKey, leg);
 }
 
 function resizeCanvas() {
